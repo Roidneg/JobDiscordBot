@@ -163,3 +163,127 @@ def test_ai_operations_titles_still_require_an_eligible_remote_location(location
     )
 
     assert score_job(job, config) is None
+
+
+def make_remote_job(title, description="", location="Remote - United States"):
+    return Job(
+        job_id="1",
+        title=title,
+        company="Example",
+        location=location,
+        url="https://example.com/1",
+        source="test",
+        description=description,
+    )
+
+
+@pytest.mark.parametrize("title", [
+    "AI Trust Engineer",
+    "AI Evaluation Engineer",
+    "AI QA Engineer",
+    "LLM Evals Engineer",
+    "AI/ML QA Engineer",
+    "Model Evaluation Engineer",
+])
+def test_explicit_ai_evaluation_titles_qualify_with_sparse_descriptions(title):
+    config = load_config()["search"]
+
+    result = score_job(make_remote_job(title), config)
+
+    assert result is not None
+    assert "ai_evaluation_qa" in result.categories
+    assert result.score >= config["minimum_score"]
+
+
+@pytest.mark.parametrize("location", ["United States", "Remote - Canada"])
+def test_ai_trust_title_still_requires_an_eligible_remote_location(location):
+    config = load_config()["search"]
+
+    assert score_job(make_remote_job("AI Trust Engineer", location=location), config) is None
+
+
+def test_ai_evaluation_signals_are_explained_and_each_scored_once():
+    config = load_config()["search"]
+    description = "Run LLM evals, test prompts, maintain regression suites, and curate golden datasets."
+    job = make_remote_job("AI Trust Engineer", description)
+    repeated_job = make_remote_job(job.title, f"{description} {description}")
+
+    result = score_job(job, config)
+    repeated_result = score_job(repeated_job, config)
+
+    assert result is not None
+    assert repeated_result is not None
+    assert result.score == repeated_result.score
+    assert result.reasons[:4] == (
+        "model evaluation", "prompt testing", "regression testing", "golden datasets",
+    )
+
+
+def test_ai_operations_leadership_duties_raise_score():
+    config = load_config()["search"]
+    title = "AI Operations Lead"
+    description = (
+        "Own end-to-end delivery, set annotation quality standards, "
+        "lead a team, and coach annotators."
+    )
+
+    sparse = score_job(make_remote_job(title), config)
+    detailed = score_job(make_remote_job(title, description), config)
+
+    assert sparse is not None
+    assert detailed is not None
+    assert detailed.score > sparse.score
+    assert set(detailed.reasons) >= {
+        "annotation quality", "annotator coaching", "delivery ownership",
+        "quality standards", "team leadership",
+    }
+
+
+@pytest.mark.parametrize("title", ["Model Quality Engineer", "QA Engineer"])
+def test_model_evaluation_duties_qualify_generic_titles(title):
+    config = load_config()["search"]
+    description = "Evaluate LLM outputs and maintain regression suites."
+
+    result = score_job(make_remote_job(title, description), config)
+
+    assert result is not None
+    assert "ai_evaluation_qa" in result.categories
+    assert result.reasons[:2] == ("model evaluation", "regression testing")
+    assert "matching title" not in result.reasons
+    if title == "QA Engineer":
+        assert "qa" in result.categories
+
+
+def test_annotation_duties_qualify_generic_titles():
+    config = load_config()["search"]
+    description = "Audit annotation quality and coach annotators."
+
+    result = score_job(make_remote_job("Quality Program Coordinator", description), config)
+
+    assert result is not None
+    assert result.categories == ("ai_operations",)
+    assert result.reasons[:2] == ("annotation quality", "annotator coaching")
+
+
+@pytest.mark.parametrize("description", [
+    "Own model evaluation, run LLM evals, and evaluate LLM outputs.",
+    "Use AI tools while running regression tests and curating golden datasets.",
+    "Support model evaluation and coach annotators.",
+    "Own delivery, set quality standards, and lead a team.",
+])
+def test_generic_titles_need_distinct_signals_and_role_specific_evidence(description):
+    config = load_config()["search"]
+
+    assert score_job(make_remote_job("Quality Program Coordinator", description), config) is None
+
+
+@pytest.mark.parametrize("title, location", [
+    ("Model Quality Engineer", "United States"),
+    ("Model Quality Engineer", "Remote - Canada"),
+    ("Account Executive", "Remote - United States"),
+])
+def test_description_matches_still_require_an_eligible_title_and_remote_location(title, location):
+    config = load_config()["search"]
+    description = "Own model evaluation and build regression suites."
+
+    assert score_job(make_remote_job(title, description, location), config) is None

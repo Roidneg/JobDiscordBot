@@ -1,6 +1,7 @@
+from dataclasses import replace
 from unittest.mock import patch
 
-from src.main import collect_all, rank_new_jobs
+from src.main import _match_key, collect_all, load_config, rank_new_jobs
 from src.models import Job
 from src.scoring import ScoredJob
 
@@ -87,6 +88,60 @@ def test_small_digest_includes_different_categories():
         result = rank_new_jobs(jobs, config, seen=set())
 
     assert [item.job.job_id for item in result] == ["1", "3"]
+
+
+def test_personal_profile_prioritizes_role_matches_then_rotates_other_categories():
+    config = load_config()
+    config["search"]["max_jobs_per_run"] = 5
+    project = replace(
+        make_job("project", "Technical Program Manager"),
+        description="Coordinate LLM evaluation projects with Python and SQL.",
+    )
+    data = replace(
+        make_job("data", "Data Analyst"),
+        description="Analyze reports using Python and SQL.",
+    )
+    artist = make_job("artist", "AI Artist")
+    eval_job = replace(
+        make_job("eval", "Model Quality Engineer"),
+        description="Evaluate LLM outputs and maintain regression suites.",
+    )
+    ops = make_job("ops", "AI Operations Lead")
+    shared = make_job("shared", "LLM Evals Engineer")
+    jobs = [project, data, artist, shared, ops, eval_job, shared]
+
+    ranked = rank_new_jobs(jobs, config, seen=set())
+
+    assert [item.job.job_id for item in ranked] == ["eval", "ops", "shared", "project", "data"]
+    assert ranked[3].score > ranked[0].score
+
+    config["search"]["active_profile"] = None
+    rotated = rank_new_jobs(jobs, config, seen=set())
+
+    assert [item.job.job_id for item in rotated] == ["project", "data", "shared", "eval", "ops"]
+
+
+def test_personal_profile_respects_seen_keys_eligibility_and_digest_limit():
+    config = load_config()
+    config["search"]["max_jobs_per_run"] = 1
+    seen_job = make_job("seen-id", "AI Trust Engineer")
+    seen_other_source = make_job("seen-other-source", "AI Operations Lead")
+    ineligible = replace(
+        make_job("canada", "LLM Evals Engineer"),
+        location="Remote - Canada",
+    )
+    ops = make_job("ops", "Data Annotator")
+    project = make_job("project", "Technical Program Manager")
+    jobs = [seen_job, seen_other_source, ineligible, project, ops]
+    seen = {"seen-id", _match_key(seen_other_source)}
+
+    ranked = rank_new_jobs(jobs, config, seen=seen)
+
+    assert [item.job.job_id for item in ranked] == ["ops"]
+
+    config["search"]["max_jobs_per_run"] = 0
+    assert rank_new_jobs(jobs, config, seen=seen) == []
+
 
 def test_collection_prefers_direct_listing_over_remotive_duplicate():
     direct_job = make_job("direct:1", "AI Artist")

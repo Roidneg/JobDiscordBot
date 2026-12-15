@@ -75,6 +75,14 @@ search:
   minimum_score: 5
   max_jobs_per_run: 40
 
+  # Set active_profile to null to use category rotation for the whole digest.
+  active_profile: personal
+  profiles:
+    personal:
+      priority_categories:
+        - ai_evaluation_qa
+        - ai_operations
+
   categories:
 
     project_management:
@@ -111,6 +119,29 @@ search:
         - evaluation
         - ai evaluator
 
+    ai_evaluation_qa:
+      label: "AI Evaluation / Trust / QA"
+      title_score_floor: 5
+      title_patterns:
+        - '\b(?:ai(?: ml)?|(?:gen ?|generative )ai|artificial intelligence|llm) (?:model )?(?:trust|quality(?: assurance)?|qa|evaluations?|evals?) (?:engineer|analyst|specialist|lead|manager)\b'
+        - '\bmodel (?:evaluations?|evals?) (?:engineer|analyst|specialist|lead|manager)\b'
+      description_match:
+        minimum_signals: 2
+        required_any: [model evaluation]
+      description_signals:
+        model evaluation:
+          pattern: '\b(?:(?:model|llm|agent) (?:evaluations?|evals?)|(?:evaluate|evaluating|validate|validating) (?:llms?|(?:language|ai) models?|model (?:outputs?|responses?)|ai agents?))\b'
+          weight: 3
+        prompt testing:
+          pattern: '\b(?:prompt (?:testing|evaluations?|evals?)|test(?:ing)? prompts)\b'
+          weight: 3
+        regression testing:
+          pattern: '\bregression (?:tests?|testing|suites?)\b'
+          weight: 3
+        golden datasets:
+          pattern: '\b(?:golden|gold standard) (?:datasets?|data sets?|test sets?)\b'
+          weight: 3
+
     ai_operations:
       label: "AI Operations / Annotation / Leadership"
       title_score_floor: 5
@@ -125,6 +156,25 @@ search:
         # AI leadership, including titles that start with Lead or Head of.
         - '\b(?:ai(?: ml)?|(?:gen ?|generative )ai|artificial intelligence|llm|machine learning) (?:(?:adoption|data|delivery|enablement|engineering|evaluation|product|program|project|quality|research|strategy|team|technical|training) )?lead\b(?! gen(?:eration)?\b)'
         - '\b(?:lead (?:applied |technical )?|head of )(?:ai(?: ml)?|(?:gen ?|generative )ai|artificial intelligence|llm|machine learning)\b(?! powered\b)'
+      description_match:
+        minimum_signals: 2
+        required_any: [annotation quality, annotator coaching]
+      description_signals:
+        annotation quality:
+          pattern: '\b(?:annotation|labell?ing) (?:quality|qa|audits?)\b'
+          weight: 3
+        annotator coaching:
+          pattern: '\b(?:coach(?:ing)?|mentor(?:ing)?|train(?:ing)?) (?:data )?(?:annotators|labell?ers|annotation teams?)\b'
+          weight: 3
+        delivery ownership:
+          pattern: '\b(?:own(?:ing)?|oversee(?:ing)?|manag(?:e|ing)) (?:end to end )?(?:data |annotation |program |project )?delivery\b'
+          weight: 3
+        quality standards:
+          pattern: '\b(?:set(?:ting)?|defin(?:e|ing)|own(?:ing)?|enforc(?:e|ing)) (?:annotation |data )?quality standards\b'
+          weight: 2
+        team leadership:
+          pattern: '\b(?:lead(?:ing)?|manag(?:e|ing)|supervis(?:e|ing)) (?:a |the )?(?:data |annotation |operations )?teams?\b'
+          weight: 3
 
     qa:
       label: "QA / Testing / Evaluation"

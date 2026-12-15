@@ -129,6 +129,18 @@ def get_matching_categories(
 
     return matches
 
+
+def _match_description_signals(
+    description: str,
+    category: dict,
+) -> dict[str, int]:
+    return {
+        reason: int(signal["weight"])
+        for reason, signal in (category.get("description_signals") or {}).items()
+        if re.search(signal["pattern"], description)
+    }
+
+
 def score_job(job: Job, config: dict) -> ScoredJob | None:
     if not title_is_relevant(job, config):
         return None
@@ -139,10 +151,28 @@ def score_job(job: Job, config: dict) -> ScoredJob | None:
     if config.get("require_remote", False) and not is_remote(job):
         return None
 
-    categories = get_matching_categories(
-        job,
-        config,
-    )
+    title_categories = get_matching_categories(job, config)
+    category_configs = config.get("categories") or {}
+    description = re.sub(r"[\W_]+", " ", job.description.casefold()).strip()
+    categories = []
+    description_matches: dict[str, int] = {}
+
+    for name, category in category_configs.items():
+        match_rule = category.get("description_match")
+        title_matched = name in title_categories
+        if not title_matched and not match_rule:
+            continue
+
+        signals = _match_description_signals(description, category)
+        if not title_matched and (
+            len(signals) < int(match_rule["minimum_signals"])
+            or not any(reason in signals for reason in match_rule["required_any"])
+        ):
+            continue
+
+        categories.append(name)
+        for reason, weight in signals.items():
+            description_matches[reason] = max(weight, description_matches.get(reason, 0))
 
     if not categories:
         return None
@@ -161,12 +191,15 @@ def score_job(job: Job, config: dict) -> ScoredJob | None:
                 reasons.append(clean)
 
     title_score_floor = max(
-        int(config["categories"][name].get("title_score_floor", score))
-        for name in categories
+        (int(category_configs[name].get("title_score_floor", score)) for name in title_categories),
+        default=score,
     )
     if title_score_floor > score:
         score = title_score_floor
         reasons.insert(0, "matching title")
+
+    score += sum(description_matches.values())
+    reasons = list(dict.fromkeys([*description_matches, *reasons]))
 
     if score < int(config.get("minimum_score", 0)):
         return None

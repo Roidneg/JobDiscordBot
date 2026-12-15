@@ -86,6 +86,10 @@ def collect_all(config: dict):
 
 def rank_new_jobs(jobs, config: dict, seen: set[str]) -> list[ScoredJob]:
     search_config = config.get("search") or {}
+    limit = max(0, int(search_config.get("max_jobs_per_run", 20)))
+    if limit == 0:
+        return []
+
     ranked = []
 
     for job in jobs:
@@ -96,7 +100,6 @@ def rank_new_jobs(jobs, config: dict, seen: set[str]) -> list[ScoredJob]:
         if result:
             ranked.append(result)
 
-    # Keep higher-scoring jobs first within each category.
     ranked.sort(
         key=lambda item: (
             -item.score,
@@ -105,18 +108,29 @@ def rank_new_jobs(jobs, config: dict, seen: set[str]) -> list[ScoredJob]:
         )
     )
 
-    limit = max(0, int(search_config.get("max_jobs_per_run", 20)))
-    category_names = (search_config.get("categories") or {}).keys()
+    profiles = search_config.get("profiles") or {}
+    profile = profiles.get(search_config.get("active_profile")) or {}
+    priority_categories = set(profile.get("priority_categories") or [])
+    selected = []
+    selected_job_ids = set()
 
+    if priority_categories:
+        for item in ranked:
+            job_id = item.job.job_id
+            if job_id in selected_job_ids or priority_categories.isdisjoint(item.categories):
+                continue
+            selected.append(item)
+            selected_job_ids.add(job_id)
+            if len(selected) == limit:
+                return selected
+
+    category_names = (search_config.get("categories") or {}).keys()
     category_queues = {
         category: deque(
             item for item in ranked if category in item.categories
         )
         for category in category_names
     }
-
-    selected = []
-    selected_job_ids = set()
 
     while len(selected) < limit:
         added_this_round = False
